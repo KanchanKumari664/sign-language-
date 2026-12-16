@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign Language Recognition</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/web/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" data-icon="hand"></span>
+      <div>
+        <h1>Sign Language Recognition</h1>
+        <p>Real-time · MediaPipe hand tracking · BiLSTM deep learning</p>
+      </div>
+    </div>
+    <span id="model-pill" class="pill"><i></i><span>Connecting…</span></span>
+  </header>
+
+  <nav class="stepper" aria-label="Workflow">
+    <button class="step" data-step="collect">
+      <span class="step-num"><b>1</b><span data-icon="check"></span></span>
+      <span class="step-text"><strong>Collect data</strong><small id="sub-collect">Record your signs</small></span>
+    </button>
+    <span class="step-line"></span>
+    <button class="step" data-step="train">
+      <span class="step-num"><b>2</b><span data-icon="check"></span></span>
+      <span class="step-text"><strong>Train model</strong><small id="sub-train">Teach the network</small></span>
+    </button>
+    <span class="step-line"></span>
+    <button class="step" data-step="recognize">
+      <span class="step-num"><b>3</b><span data-icon="check"></span></span>
+      <span class="step-text"><strong>Recognize</strong><small id="sub-recognize">Live translation</small></span>
+    </button>
+  </nav>
+
+  <main class="layout">
+    <!-- ============================== camera ============================== -->
+    <section class="stage-col">
+      <div id="stage-wrap" class="stage-wrap">
+        <canvas id="stage" width="960" height="540"></canvas>
+        <video id="video" playsinline muted></video>
+
+        <div class="hud-top">
+          <span id="chip-hands" class="chip"><i></i><span>No hands</span></span>
+          <span id="chip-rec" class="chip rec hidden"><i></i>REC</span>
+          <span id="chip-fps" class="chip ghost">— FPS</span>
+        </div>
+        <div id="hud-center" class="hud-center hidden">
+          <div id="hud-count" class="hud-count"></div>
+          <div id="hud-caption" class="hud-caption"></div>
+        </div>
+        <div id="hud-pred" class="hud-pred hidden">
+          <span id="hud-pred-label"></span>
+          <span id="hud-pred-conf"></span>
+        </div>
+        <div class="rec-track"><span id="rec-bar"></span></div>
+
+        <div id="cam-gate" class="cam-gate">
+          <div class="spinner" id="cam-spinner"></div>
+          <span class="gate-icon hidden" id="cam-icon" data-icon="camera"></span>
+          <h3 id="cam-title">Loading hand tracking…</h3>
+          <p id="cam-help" class="muted"></p>
+          <button id="btn-camera" class="btn primary hidden"><span data-icon="camera"></span>Enable camera</button>
+        </div>
+      </div>
+
+      <div id="transcript" class="transcript hidden">
+        <div id="sentence" class="sentence"></div>
+        <div class="transcript-actions">
+          <button class="icon-btn" id="btn-speak" title="Read sentence aloud" aria-label="Read sentence aloud" data-icon="volume"></button>
+          <button class="icon-btn" id="btn-copy" title="Copy sentence" aria-label="Copy sentence" data-icon="copy"></button>
+          <button class="icon-btn" id="btn-undo" title="Delete last word (Backspace)" aria-label="Delete last word" data-icon="backspace"></button>
+          <button class="icon-btn" id="btn-clear" title="Clear (C)" aria-label="Clear sentence" data-icon="trash"></button>
+        </div>
+      </div>
+
+      <div id="collect-tips" class="tips hidden">
+        <div><span data-icon="sun"></span><p><b>Good lighting</b>Face a window or lamp so your hands are clearly visible.</p></div>
+        <div><span data-icon="shuffle"></span><p><b>Vary it slightly</b>Change your position, distance and speed between samples.</p></div>
+        <div><span data-icon="timer"></span><p><b>One sign per sample</b>Do the full sign within the ~1 second REC window.</p></div>
+      </div>
+    </section>
+
+    <!-- ============================== panels ============================== -->
+    <aside class="panel-col">
+      <!-- Collect -->
+      <section id="panel-collect" class="panel hidden">
+        <header class="panel-head">
+          <h2>Collect data</h2>
+          <p>Add a sign, then press <b>Record</b>. Aim for about 30 samples per sign.</p>
+        </header>
+        <form id="add-form" class="add-row" autocomplete="off">
+          <input id="new-label" placeholder="New sign, e.g. hello" maxlength="32" aria-label="New sign name">
+          <button class="btn" type="submit"><span data-icon="plus"></span>Add</button>
+        </form>
+        <div id="suggestions" class="suggestions"></div>
+
+        <div class="list-head"><span>Your signs</span><span id="sign-total" class="muted"></span></div>
+        <ul id="sign-list" class="sign-list"></ul>
+
+        <details class="settings">
+          <summary>Recording settings</summary>
+          <div class="settings-body two">
+            <label class="field">Samples per sign<input id="target" type="number" min="5" max="200" value="30"></label>
+            <label class="field">Pause between (s)<input id="pause" type="number" min="0.5" max="5" step="0.5" value="1.5"></label>
+          </div>
+        </details>
+
+        <div id="collect-next" class="next-card hidden">
+          <span data-icon="check"></span>
+          <p><b>Ready to train</b><span id="collect-next-sub"></span></p>
+          <button class="btn primary sm" data-goto="train">Train<span data-icon="arrow"></span></button>
+        </div>
+        <p class="kbd-hint"><kbd>Space</kbd> start / stop recording the selected sign</p>
+      </section>
+
+      <!-- Train -->
+      <section id="panel-train" class="panel hidden">
+        <header class="panel-head">
+          <h2>Train the model</h2>
+          <p>A bidirectional LSTM learns your signs from the hand-landmark sequences. This takes a few minutes on CPU.</p>
+        </header>
+        <ul id="checklist" class="checklist"></ul>
+        <div class="train-controls">
+          <label class="field">Epochs<input id="epochs" type="number" min="5" max="500" value="80"></label>
+          <button id="btn-train" class="btn primary lg"><span data-icon="sparkles"></span>Start training</button>
+        </div>
+
+        <div id="train-progress" class="train-progress hidden">
+          <div class="progress-head"><span id="train-epoch">Starting…</span><span id="train-eta" class="muted"></span></div>
+          <div class="progress"><span id="train-bar"></span></div>
+        </div>
+
+        <div id="train-result" class="result hidden">
+          <span class="result-icon" data-icon="check"></span>
+          <div><b id="result-title">Model ready</b><span id="result-sub" class="muted"></span></div>
+          <button class="btn primary sm" data-goto="recognize">Recognize<span data-icon="arrow"></span></button>
+        </div>
+
+        <div id="stats" class="stats hidden">
+          <div class="stat"><span>Best validation</span><b id="stat-val">—</b></div>
+          <div class="stat"><span>Train accuracy</span><b id="stat-train">—</b></div>
+          <div class="stat"><span>Epochs run</span><b id="stat-epoch">—</b></div>
+        </div>
+
+        <figure id="chart-wrap" class="chart hidden">
+          <figcaption>Accuracy by epoch</figcaption>
+          <div class="legend">
+            <span><i class="sw s1"></i>Train</span>
+            <span><i class="sw s2"></i>Validation</span>
+          </div>
+          <div class="chart-box">
+            <svg id="chart" role="img" aria-label="Line chart of training and validation accuracy by epoch"></svg>
+            <div id="chart-tip" class="chart-tip hidden"></div>
+          </div>
+        </figure>
+
+        <details id="reports" class="settings hidden">
+          <summary>Detailed reports</summary>
+          <div class="settings-body">
+            <img id="img-cm" alt="Confusion matrix on the validation set">
+            <img id="img-curves" alt="Loss and accuracy curves">
+          </div>
+        </details>
+        <details id="log-wrap" class="settings">
+          <summary>Training log</summary>
+          <pre id="log" class="log">No training run yet.</pre>
+        </details>
+      </section>
+
+      <!-- Recognize -->
+      <section id="panel-recognize" class="panel hidden">
+        <div id="rec-empty" class="empty hidden">
+          <span class="empty-icon" data-icon="hand"></span>
+          <h3>No trained model yet</h3>
+          <p class="muted">Record at least two signs and train a model. Then come back here to see live recognition.</p>
+          <button class="btn primary" data-goto="collect">Start collecting data<span data-icon="arrow"></span></button>
+        </div>
+
+        <div id="rec-main">
+          <div class="pred-card">
+            <div class="ring-wrap">
+              <svg viewBox="0 0 120 120" class="ring" aria-hidden="true">
+                <circle cx="60" cy="60" r="52" class="ring-bg"></circle>
+                <circle cx="60" cy="60" r="52" class="ring-fg" id="ring-fg"></circle>
+              </svg>
+              <span id="ring-pct" class="ring-pct">—</span>
+            </div>
+            <div class="pred-text">
+              <span class="eyebrow">Current sign</span>
+              <div id="pred-label" class="pred-label">—</div>
+              <div id="pred-sub" class="muted">Show your hands to start</div>
+            </div>
+          </div>
+
+          <div class="list-head"><span>Top predictions</span><span class="muted" id="model-signs"></span></div>
+          <div id="bars" class="bars"></div>
+
+          <details class="settings">
+            <summary>Sensitivity</summary>
+            <div class="settings-body">
+              <label class="field">Confidence threshold <output id="thr-out">80%</output>
+                <input id="thr" type="range" min="0.5" max="0.99" step="0.01" value="0.8">
+              </label>
+              <label class="field">Steadiness (frames that must agree) <output id="stb-out">6</output>
+                <input id="stb" type="range" min="2" max="15" step="1" value="6">
+              </label>
+              <label class="switch"><input id="speak" type="checkbox"><span></span>Speak each new word aloud</label>
+            </div>
+          </details>
+          <p class="kbd-hint"><kbd>Backspace</kbd> delete word · <kbd>C</kbd> clear · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> switch steps</p>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <script type="module" src="/web/app.js"></script>
+</body>
+</html>
