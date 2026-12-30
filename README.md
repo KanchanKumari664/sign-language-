@@ -40,6 +40,10 @@ sign-language-recognition/
 ├── realtime.py         # Step 3: live recognition with sentence building
 ├── app.py              # web app server (Flask): http://127.0.0.1:8000
 ├── web/                # browser UI: index.html, style.css, app.js (MediaPipe JS)
+├── evaluate.py         # score the model on held-out signers
+├── data/, data_test/   # included ASL letter dataset (see DATASET.md)
+├── models/             # trained model + reports
+├── tools/              # script that built the letter dataset
 ├── smoke_test.py       # end-to-end test on synthetic data (no webcam needed)
 └── requirements.txt
 ```
@@ -54,6 +58,15 @@ pip install -r requirements.txt
 python smoke_test.py              # checks the setup without a webcam
 ```
 The first webcam run downloads the MediaPipe hand model (~7 MB) to `assets/`.
+
+## Included dataset and model
+The repository comes with a trained model for 24 ASL letters (A–Y without J), so
+recognition works without collecting data first. It scores **92.5%** on two signers
+who were not in the training data. See [DATASET.md](DATASET.md) for the results,
+limits, sources and licences.
+
+To train on your own signs only, move the letter folders out of `data/` first.
+Training again replaces `models/sign_model.pt`.
 
 ## Web app (browser)
 ```bash
